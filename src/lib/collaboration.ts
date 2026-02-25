@@ -30,7 +30,26 @@ export async function updatePageContentRealtime(
   );
 
   // 1. Convert Markdown to HTML
-  const html = await marked.parse(markdownContent);
+  let html = await marked.parse(markdownContent);
+
+  // Transform marked's task list HTML to tiptap-compatible format.
+  // marked outputs: <ul><li><input checked="" disabled="" type="checkbox"> text</li></ul>
+  // tiptap expects: <ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>text</p></li></ul>
+  html = html.replace(
+    /<ul>\n(<li><input[^>]*type="checkbox"[^>]*>.*?<\/li>\n)+<\/ul>/gs,
+    (ulMatch) => {
+      const items = ulMatch.replace(
+        /<li><input\s+([^>]*)type="checkbox"[^>]*>\s*(.*?)<\/li>/g,
+        (_match, attrs, content) => {
+          const checked = attrs.includes('checked') ? 'true' : 'false';
+          return `<li data-type="taskItem" data-checked="${checked}"><p>${content.trim()}</p></li>`;
+        },
+      );
+      return items
+        .replace('<ul>', '<ul data-type="taskList">')
+        .replace('</ul>', '</ul>');
+    },
+  );
 
   // 2. Convert HTML to ProseMirror JSON
   const tiptapJson = generateJSON(html, tiptapExtensions);
